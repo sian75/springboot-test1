@@ -25,7 +25,8 @@
 			text-align: center;
 		}
 		h1 { margin: 0 0 12px; font-size: 26px; color: #333; }
-		.user { font-size: 16px; color: #11998e; font-weight: 600; margin-bottom: 28px; }
+		.user { font-size: 16px; color: #11998e; font-weight: 600; margin-bottom: 8px; }
+		.token { font-size: 11px; color: #aaa; word-break: break-all; margin-bottom: 24px; }
 		button {
 			padding: 11px 22px;
 			background: #e74c3c;
@@ -41,12 +42,48 @@
 <body>
 	<div class="card">
 		<h1>🎉 로그인 성공!</h1>
-		<div class="user"><%= request.getRemoteUser() %> 님 환영합니다.</div>
+		<div class="user"><span id="username">...</span> 님 환영합니다.</div>
+		<div class="token" id="token-preview"></div>
 
-		<form action="${pageContext.request.contextPath}/logout" method="post">
-			<input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
-			<button type="submit">로그아웃</button>
-		</form>
+		<button id="logout-btn" type="button">로그아웃</button>
 	</div>
+
+	<script>
+		(function () {
+			var TOKEN_KEY = "jwt-token";
+			var token = localStorage.getItem(TOKEN_KEY);
+
+			// 토큰이 없으면 즉시 로그인 페이지로
+			if (!token) {
+				location.href = "/login";
+				return;
+			}
+
+			// JWT로 현재 사용자 조회 (서버 검증)
+			fetch("/api/auth/me", {
+				headers: { "Authorization": "Bearer " + token }
+			}).then(function (res) {
+				if (!res.ok) {
+					// 토큰 만료/위조 → 제거 후 로그인으로
+					localStorage.removeItem(TOKEN_KEY);
+					location.href = "/login";
+					return null;
+				}
+				return res.json();
+			}).then(function (data) {
+				if (data) {
+					document.getElementById("username").textContent = data.username;
+					document.getElementById("token-preview").textContent =
+						"JWT: " + token.substring(0, 24) + "...";
+				}
+			});
+
+			// 로그아웃: 토큰 삭제 (무상태이므로 클라이언트에서 폐기)
+			document.getElementById("logout-btn").addEventListener("click", function () {
+				localStorage.removeItem(TOKEN_KEY);
+				location.href = "/login?logout";
+			});
+		})();
+	</script>
 </body>
 </html>

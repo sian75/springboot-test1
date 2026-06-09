@@ -45,7 +45,7 @@
 			transition: background .2s;
 		}
 		button:hover { background: #5568d3; }
-		.msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; text-align: center; }
+		.msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; text-align: center; display: none; }
 		.error { background: #fde8e8; color: #c0392b; }
 		.logout { background: #e8f5e9; color: #2e7d32; }
 		.hint { margin-top: 18px; font-size: 12px; color: #999; text-align: center; }
@@ -58,14 +58,10 @@
 	<div class="card">
 		<h1>🔐 로그인</h1>
 
-		<% if (request.getParameter("error") != null) { %>
-			<div class="msg error">아이디 또는 비밀번호가 올바르지 않습니다.</div>
-		<% } %>
-		<% if (request.getParameter("logout") != null) { %>
-			<div class="msg logout">정상적으로 로그아웃되었습니다.</div>
-		<% } %>
+		<div id="error-msg" class="msg error"></div>
+		<div id="logout-msg" class="msg logout">정상적으로 로그아웃되었습니다.</div>
 
-		<form action="${pageContext.request.contextPath}/login" method="post">
+		<form id="login-form">
 			<label for="username">아이디</label>
 			<input type="text" id="username" name="username" placeholder="admin" autofocus required />
 
@@ -77,7 +73,6 @@
 				<label for="remember-id">아이디 저장</label>
 			</div>
 
-			<input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
 			<button type="submit">로그인</button>
 		</form>
 
@@ -86,32 +81,67 @@
 
 	<script>
 		(function () {
-			var KEY = "saved-username";
-			var form = document.querySelector("form");
-			var usernameInput = document.getElementById("username");
-			var rememberCheckbox = document.getElementById("remember-id");
+			var ID_KEY = "saved-username";
+			var TOKEN_KEY = "jwt-token";
 
-			// 페이지 로드 시: 저장된 아이디가 있으면 채우고 체크박스 활성화
-			var saved = localStorage.getItem(KEY);
-			if (saved) {
-				usernameInput.value = saved;
-				rememberCheckbox.checked = true;
-				document.getElementById("password").focus();
+			var form = document.getElementById("login-form");
+			var usernameInput = document.getElementById("username");
+			var passwordInput = document.getElementById("password");
+			var rememberCheckbox = document.getElementById("remember-id");
+			var errorMsg = document.getElementById("error-msg");
+
+			// 로그아웃 후 진입 시 안내 메시지 표시
+			if (new URLSearchParams(location.search).has("logout")) {
+				document.getElementById("logout-msg").style.display = "block";
 			}
 
-			// 로그인 제출 시: 체크 상태에 따라 아이디 저장 또는 삭제
-			form.addEventListener("submit", function () {
-				if (rememberCheckbox.checked) {
-					localStorage.setItem(KEY, usernameInput.value);
-				} else {
-					localStorage.removeItem(KEY);
+			// 저장된 아이디 복원
+			var savedId = localStorage.getItem(ID_KEY);
+			if (savedId) {
+				usernameInput.value = savedId;
+				rememberCheckbox.checked = true;
+				passwordInput.focus();
+			}
+			rememberCheckbox.addEventListener("change", function () {
+				if (!rememberCheckbox.checked) {
+					localStorage.removeItem(ID_KEY);
 				}
 			});
 
-			// 체크 해제 시 즉시 저장된 아이디 삭제
-			rememberCheckbox.addEventListener("change", function () {
-				if (!rememberCheckbox.checked) {
-					localStorage.removeItem(KEY);
+			// 로그인: REST API 호출 → JWT 저장 → 홈 이동
+			form.addEventListener("submit", async function (e) {
+				e.preventDefault();
+				errorMsg.style.display = "none";
+
+				// 아이디 저장 처리
+				if (rememberCheckbox.checked) {
+					localStorage.setItem(ID_KEY, usernameInput.value);
+				} else {
+					localStorage.removeItem(ID_KEY);
+				}
+
+				try {
+					var res = await fetch("/api/auth/login", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							username: usernameInput.value,
+							password: passwordInput.value
+						})
+					});
+
+					if (res.ok) {
+						var data = await res.json();
+						localStorage.setItem(TOKEN_KEY, data.token);
+						location.href = "/home";
+					} else {
+						var err = await res.json().catch(function () { return {}; });
+						errorMsg.textContent = err.error || "로그인에 실패했습니다.";
+						errorMsg.style.display = "block";
+					}
+				} catch (ex) {
+					errorMsg.textContent = "서버에 연결할 수 없습니다.";
+					errorMsg.style.display = "block";
 				}
 			});
 		})();
