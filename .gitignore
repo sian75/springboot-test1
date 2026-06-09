@@ -35,3 +35,9 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### 로컬 테스트 산출물 ###
+bootrun.log
+cookies.txt
+c2.txt
+*.html
